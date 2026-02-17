@@ -97,6 +97,8 @@ function togglePlay(videoId, startTime, duration, btn, fill, timeEl) {
     startSeconds: startTime,
     endSeconds: startTime + duration
   });
+  ytPlayer.unMute();
+  ytPlayer.setVolume(100);
 
   startProgress(startTime, duration, fill, timeEl);
 }

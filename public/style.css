@@ -675,10 +675,11 @@ body {
 
 /* Hidden YouTube player */
 #ytPlayer {
-  width: 0;
-  height: 0;
-  overflow: hidden;
+  width: 1px;
+  height: 1px;
   position: absolute;
+  left: -9999px;
+  opacity: 0.01;
 }
 
 /* Input Bar */

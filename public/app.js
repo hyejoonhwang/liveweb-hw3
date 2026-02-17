@@ -42,7 +42,14 @@ window.onYouTubeIframeAPIReady = function () {
       origin: window.location.origin
     },
     events: {
-      onReady: () => { ytReady = true; },
+      onReady: () => {
+        ytReady = true;
+        // Add allow="autoplay" to the iframe for HTTP origins
+        const iframe = document.querySelector('#ytPlayer iframe');
+        if (iframe) {
+          iframe.setAttribute('allow', 'autoplay; encrypted-media');
+        }
+      },
       onStateChange: (e) => {
         if (e.data === YT.PlayerState.ENDED) {
           stopActivePlayer();

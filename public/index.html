@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Music Chat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="landing">
+
+  <!-- Username Modal -->
+  <div id="usernameModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <h2>Welcome to Music Chat</h2>
+      <p>Pick a name to get started</p>
+      <form id="usernameForm">
+        <input type="text" id="usernameInput" placeholder="Your name" maxlength="20" autocomplete="off" required>
+        <button type="submit">Continue</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Compose Bottom Sheet -->
+  <div id="composeOverlay" class="compose-overlay hidden">
+    <div class="compose-sheet">
+      <div class="sheet-handle"></div>
+      <div class="compose-tabs">
+        <button class="active" data-tab="create">Create Room</button>
+        <button data-tab="join">Join Room</button>
+      </div>
+
+      <div id="composeError" class="compose-error"></div>
+
+      <!-- Create Panel -->
+      <form id="createPanel" class="compose-panel active">
+        <input type="text" id="composeRoomName" placeholder="Room name" maxlength="30" autocomplete="off" required>
+        <button type="submit">Create</button>
+      </form>
+
+      <!-- Join Panel -->
+      <form id="joinPanel" class="compose-panel">
+        <input type="text" id="composeRoomCode" placeholder="6-letter room code" maxlength="6" autocomplete="off" required>
+        <button type="submit">Join</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <div class="landing-header">
+    <div class="header-spacer"></div>
+    <h1>Chats</h1>
+    <button id="composeBtn" class="compose-btn" title="New chat">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 20h9"/>
+        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Search -->
+  <div class="search-wrap">
+    <input type="text" id="searchInput" placeholder="Search" autocomplete="off">
+  </div>
+
+  <!-- Room List -->
+  <div id="roomList" class="room-list"></div>
+
+  <!-- Empty State -->
+  <div id="emptyState" class="empty-state hidden">
+    <div class="empty-icon">&#9835;</div>
+    <h2>No Chats Yet</h2>
+    <p>Tap the compose button to create or join a music chat room.</p>
+  </div>
+
+  <script>
+    // ---- localStorage helpers ----
+    function getUsername() {
+      return localStorage.getItem('mc_username') || '';
+    }
+    function setUsername(name) {
+      localStorage.setItem('mc_username', name);
+    }
+    function getSavedRooms() {
+      try { return JSON.parse(localStorage.getItem('mc_rooms') || '[]'); }
+      catch { return []; }
+    }
+    function saveRoom(code, name) {
+      const rooms = getSavedRooms();
+      if (!rooms.find(r => r.code === code)) {
+        rooms.push({ code, name });
+        localStorage.setItem('mc_rooms', JSON.stringify(rooms));
+      }
+    }
+
+    // ---- Avatar color from string ----
+    const avatarColors = ['#FF6B6B','#4ECDC4','#45B7D1','#96CEB4','#FFEAA7','#DDA0DD','#FF8C42','#6C5CE7','#A29BFE','#FD79A8'];
+    function colorFor(str) {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) h = str.charCodeAt(i) + ((h << 5) - h);
+      return avatarColors[Math.abs(h) % avatarColors.length];
+    }
+
+    // ---- Time formatting ----
+    function formatTime(ts) {
+      if (!ts) return '';
+      const d = new Date(ts.endsWith('Z') ? ts : ts + 'Z');
+      const now = new Date();
+      const diff = now - d;
+      if (diff < 86400000 && d.getDate() === now.getDate()) {
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+      if (diff < 7 * 86400000) {
+        return d.toLocaleDateString([], { weekday: 'short' });
+      }
+      return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    }
+
+    // ---- DOM refs ----
+    const usernameModal = document.getElementById('usernameModal');
+    const usernameForm = document.getElementById('usernameForm');
+    const usernameInput = document.getElementById('usernameInput');
+    const composeOverlay = document.getElementById('composeOverlay');
+    const composeBtn = document.getElementById('composeBtn');
+    const roomListEl = document.getElementById('roomList');
+    const emptyState = document.getElementById('emptyState');
+    const searchInput = document.getElementById('searchInput');
+    const composeError = document.getElementById('composeError');
+
+    // ---- Username modal ----
+    if (!getUsername()) {
+      usernameModal.classList.remove('hidden');
+      usernameInput.focus();
+    }
+
+    usernameForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = usernameInput.value.trim();
+      if (!name) return;
+      setUsername(name);
+      usernameModal.classList.add('hidden');
+      loadRooms();
+    });
+
+    // ---- Compose modal ----
+    composeBtn.addEventListener('click', () => {
+      composeError.textContent = '';
+      composeOverlay.classList.remove('hidden');
+    });
+
+    composeOverlay.addEventListener('click', (e) => {
+      if (e.target === composeOverlay) composeOverlay.classList.add('hidden');
+    });
+
+    // Tab switching
+    document.querySelectorAll('.compose-tabs button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.compose-tabs button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('.compose-panel').forEach(p => p.classList.remove('active'));
+        document.getElementById(btn.dataset.tab === 'create' ? 'createPanel' : 'joinPanel').classList.add('active');
+        composeError.textContent = '';
+      });
+    });
+
+    // Create room
+    document.getElementById('createPanel').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('composeRoomName').value.trim();
+      if (!name) return;
+      composeError.textContent = '';
+      try {
+        const res = await fetch('/api/rooms/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          saveRoom(data.code, data.name);
+          window.location.href = `/chat.html?code=${data.code}&username=${encodeURIComponent(getUsername())}`;
+        } else {
+          composeError.textContent = data.error;
+        }
+      } catch {
+        composeError.textContent = 'Failed to create room';
+      }
+    });
+
+    // Join room
+    document.getElementById('joinPanel').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = document.getElementById('composeRoomCode').value.trim().toUpperCase();
+      if (!code) return;
+      composeError.textContent = '';
+      try {
+        const res = await fetch('/api/rooms/join', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          saveRoom(data.code, data.name);
+          window.location.href = `/chat.html?code=${data.code}&username=${encodeURIComponent(getUsername())}`;
+        } else {
+          composeError.textContent = data.error;
+        }
+      } catch {
+        composeError.textContent = 'Failed to join room';
+      }
+    });
+
+    // Auto-uppercase code input
+    document.getElementById('composeRoomCode').addEventListener('input', (e) => {
+      e.target.value = e.target.value.toUpperCase();
+    });
+
+    // ---- Load & render rooms ----
+    let allRoomData = [];
+
+    async function loadRooms() {
+      const saved = getSavedRooms();
+      if (saved.length === 0) {
+        roomListEl.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      const codes = saved.map(r => r.code);
+      try {
+        const res = await fetch('/api/rooms/batch-info', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ codes })
+        });
+        allRoomData = await res.json();
+      } catch {
+        // Fallback: show saved rooms without last message
+        allRoomData = saved.map(r => ({ code: r.code, name: r.name }));
+      }
+      renderRooms(allRoomData);
+    }
+
+    function renderRooms(rooms) {
+      roomListEl.innerHTML = '';
+      if (rooms.length === 0 && getSavedRooms().length > 0) {
+        roomListEl.innerHTML = '<div style="text-align:center;padding:32px;color:#8e8e93;font-size:15px;">No matching rooms</div>';
+        return;
+      }
+      const username = getUsername();
+      rooms.forEach(r => {
+        const row = document.createElement('a');
+        row.className = 'room-row';
+        row.href = `/chat.html?code=${r.code}&username=${encodeURIComponent(username)}`;
+
+        // Avatar
+        const avatar = document.createElement('div');
+        avatar.className = 'room-avatar';
+        avatar.style.background = colorFor(r.name || r.code);
+        avatar.textContent = (r.name || r.code).charAt(0).toUpperCase();
+
+        // Info
+        const info = document.createElement('div');
+        info.className = 'room-info';
+
+        const top = document.createElement('div');
+        top.className = 'room-info-top';
+
+        const nameEl = document.createElement('div');
+        nameEl.className = 'room-row-name';
+        nameEl.textContent = r.name || r.code;
+
+        const timeEl = document.createElement('div');
+        timeEl.className = 'room-time';
+        timeEl.textContent = formatTime(r.last_message_at || r.created_at);
+
+        top.appendChild(nameEl);
+        top.appendChild(timeEl);
+
+        const preview = document.createElement('div');
+        preview.className = 'room-preview';
+        if (r.last_username) {
+          const previewText = r.last_song_title
+            ? `${r.last_username}: ${r.last_song_title}`
+            : `${r.last_username}: ${r.last_text || ''}`;
+          preview.textContent = previewText;
+        } else {
+          preview.textContent = 'No messages yet';
+        }
+
+        info.appendChild(top);
+        info.appendChild(preview);
+
+        // Chevron
+        const chevron = document.createElement('div');
+        chevron.className = 'room-chevron';
+        chevron.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>';
+
+        row.appendChild(avatar);
+        row.appendChild(info);
+        row.appendChild(chevron);
+        roomListEl.appendChild(row);
+      });
+    }
+
+    // ---- Search ----
+    searchInput.addEventListener('input', () => {
+      const q = searchInput.value.toLowerCase().trim();
+      if (!q) {
+        renderRooms(allRoomData);
+        return;
+      }
+      const filtered = allRoomData.filter(r =>
+        (r.name || '').toLowerCase().includes(q) ||
+        (r.code || '').toLowerCase().includes(q)
+      );
+      renderRooms(filtered);
+    });
+
+    // ---- Init ----
+    if (getUsername()) {
+      loadRooms();
+    }
+  </script>
+</body>
+</html>

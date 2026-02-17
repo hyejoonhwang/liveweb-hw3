@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Music Chat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="chat-page">
+  <!-- Top bar -->
+  <div class="chat-header">
+    <a href="/" class="back-btn">&lsaquo;</a>
+    <div class="header-info">
+      <div class="room-name" id="roomName">Loading...</div>
+      <div class="room-code" id="roomCode"></div>
+    </div>
+    <button class="copy-code-btn" id="copyCodeBtn" title="Copy room code">Copy Code</button>
+  </div>
+
+  <!-- Messages area -->
+  <div class="messages-container" id="messages"></div>
+
+  <!-- Hidden YouTube player -->
+  <div id="ytPlayer"></div>
+
+  <!-- Input bar -->
+  <div class="input-bar">
+    <input type="text" id="messageInput" placeholder="Type a message..." autocomplete="off">
+    <button id="sendBtn" class="send-btn">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path fill="white" d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+    </button>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

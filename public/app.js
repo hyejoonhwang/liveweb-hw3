@@ -31,14 +31,15 @@ document.head.appendChild(tag);
 
 window.onYouTubeIframeAPIReady = function () {
   ytPlayer = new YT.Player('ytPlayer', {
-    height: '0',
-    width: '0',
+    height: '1',
+    width: '1',
     playerVars: {
       autoplay: 0,
       controls: 0,
       disablekb: 1,
       fs: 0,
-      modestbranding: 1
+      modestbranding: 1,
+      origin: window.location.origin
     },
     events: {
       onReady: () => { ytReady = true; },
